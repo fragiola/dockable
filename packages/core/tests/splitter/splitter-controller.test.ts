@@ -231,13 +231,88 @@ describe("SplitterController pointer drag", () => {
         expect(engine.is("splitter-dragging")).toBe(false);
     });
 
-    it("disables pointer events on iframes during the drag", () => {
+    it("disables pointer events on iframes during the drag, then gives each its own back", () => {
         const { root, splitter, controller } = setup(true);
-        const iframe = root.appendChild(document.createElement("iframe"));
+        const plain = root.appendChild(document.createElement("iframe"));
+        // the app's own choices
+        const off = root.appendChild(document.createElement("iframe"));
+        off.style.pointerEvents = "none";
+        const important = root.appendChild(document.createElement("iframe"));
+        important.style.setProperty("pointer-events", "auto", "important");
         pointerDown(splitter, controller);
-        expect(iframe.style.pointerEvents).toBe("none");
+        expect(plain.style.pointerEvents).toBe("none");
+        expect(important.style.pointerEvents).toBe("none");
+        pointer("pointermove", document, 240);
+        pointer("pointerup", document, 240);
+        expect(plain.style.pointerEvents).toBe("");
+        expect(plain.getAttribute("style") ?? "").toBe("");
+        expect(off.style.pointerEvents).toBe("none");
+        expect(important.style.pointerEvents).toBe("auto");
+        expect(important.style.getPropertyPriority("pointer-events")).toBe(
+            "important",
+        );
+    });
+
+    it("a cancelled or disposed drag gives the iframes their own pointer events back", () => {
+        const { root, splitter, controller } = setup(true);
+        const plain = root.appendChild(document.createElement("iframe"));
+        const off = root.appendChild(document.createElement("iframe"));
+        off.style.pointerEvents = "none";
+        pointerDown(splitter, controller);
+        pointer("pointercancel", document, 210);
+        expect(plain.style.pointerEvents).toBe("");
+        expect(off.style.pointerEvents).toBe("none");
+        pointerDown(splitter, controller);
+        expect(plain.style.pointerEvents).toBe("none");
+        controller.dispose();
+        expect(plain.style.pointerEvents).toBe("");
+        expect(off.style.pointerEvents).toBe("none");
+    });
+
+    it("keeps the splitter-dragging flag through a drag that starts while the previous one is held", () => {
+        vi.useFakeTimers();
+        const { engine, splitter, controller } = setup(true);
+        pointerDown(splitter, controller);
+        pointer("pointermove", document, 212);
+        pointer("pointerup", document, 212);
+        vi.advanceTimersByTime(100);
+        pointerDown(splitter, controller);
+        pointer("pointermove", document, 214);
+        // the first drag's hold would end here
+        vi.advanceTimersByTime(250);
+        expect(controller.getState().dragging).toBe(true);
+        expect(engine.is("splitter-dragging")).toBe(true);
+        pointer("pointerup", document, 214);
+        vi.advanceTimersByTime(299);
+        expect(engine.is("splitter-dragging")).toBe(true);
+        vi.advanceTimersByTime(1);
+        expect(engine.is("splitter-dragging")).toBe(false);
+    });
+
+    it("one splitter's end, hold or key step does not clear another splitter's drag", () => {
+        vi.useFakeTimers();
+        const { engine, splitter, controller } = setup(true);
+        const other = createSplitterController(engine, "row", 1);
+        const otherElement = splitter.parentElement?.appendChild(
+            document.createElement("div"),
+        ) as HTMLElement;
+        other.attach(otherElement);
+        // the other splitter was dragged and released: its hold is running
+        pointerDown(otherElement, other);
         pointer("pointerup", document, 210);
-        expect(iframe.style.pointerEvents).toBe("auto");
+        vi.advanceTimersByTime(100);
+        pointerDown(splitter, controller);
+        vi.advanceTimersByTime(300);
+        expect(engine.is("splitter-dragging")).toBe(true);
+        // a key step on the other one, and its disposal, leave this drag's flag on
+        key(other, "ArrowRight");
+        vi.advanceTimersByTime(300);
+        expect(engine.is("splitter-dragging")).toBe(true);
+        other.dispose();
+        expect(engine.is("splitter-dragging")).toBe(true);
+        pointer("pointerup", document, 210);
+        vi.advanceTimersByTime(300);
+        expect(engine.is("splitter-dragging")).toBe(false);
     });
 
     it("notifies subscribers only when the state changes", () => {
@@ -263,6 +338,45 @@ describe("SplitterController pointer drag", () => {
         pointer("pointerup", document, 260);
         expect(actions).toHaveLength(0);
     });
+});
+
+describe("SplitterController on a scrolled page", () => {
+    /** a layout whose page scrolls by `scroll.x` with no measure in between: only viewport rects move */
+    function scrolled(realtimeResize: boolean) {
+        const model = freshModel();
+        const rects = new Rects();
+        const actions = record(model);
+        const scroll = { x: 0 };
+        engine = createLayoutEngine({
+            model,
+            measure: (element) => {
+                const rect = rects.measure(element);
+                return { ...rect, x: rect.x - scroll.x };
+            },
+            realtimeResize,
+        });
+        const dom = mountTwoTabsets(engine, rects);
+        engine.run("measure-and-position");
+        controller = createSplitterController(engine, "row", 1);
+        controller.attach(dom.splitter);
+        return { actions, scroll, controller, ...dom };
+    }
+
+    for (const realtime of [true, false]) {
+        it(`${realtime ? "realtime" : "outline"}: a 2px drag moves the split by 2px, not by the scroll`, () => {
+            const s = scrolled(realtime);
+            s.scroll.x = 100; // the splitter is now at viewport x 106
+            pointerDown(s.splitter, s.controller, 110);
+            pointer("pointermove", document, 112);
+            pointer("pointerup", document, 112);
+            // ts0 was 196px of 392: 2px more is 198/392
+            expect(s.actions[0]?.weights[0]).toBeCloseTo((198 * 100) / 392, 5);
+            expect(s.actions.at(-1)?.weights[0]).toBeCloseTo(
+                (198 * 100) / 392,
+                5,
+            );
+        });
+    }
 });
 
 describe("SplitterController pointer guards", () => {

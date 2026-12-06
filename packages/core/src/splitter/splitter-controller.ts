@@ -62,7 +62,13 @@ const IDLE: SplitterControllerState = {
     previewOffset: undefined,
 };
 
-/** Disables (or re-enables) pointer events on iframes, so a drag over one keeps its events. */
+/** the inline `pointer-events` (value and priority) each disabled iframe had before */
+const disabledIFrames = new WeakMap<Element, readonly [string, string]>();
+
+/**
+ * Disables pointer events on iframes, so a drag over one keeps its events, or gives each back the
+ * inline value it had (none at all when it had none).
+ */
 export function enablePointerOnIFrames(
     enable: boolean,
     currentDocument: Document,
@@ -72,9 +78,36 @@ export function enablePointerOnIFrames(
         ...currentDocument.getElementsByTagName("webview"),
     ];
     for (const iframe of iframes) {
-        (iframe as HTMLElement).style.pointerEvents = enable ? "auto" : "none";
+        const style = (iframe as HTMLElement).style;
+        const previous = disabledIFrames.get(iframe);
+        if (!enable) {
+            if (!previous) {
+                disabledIFrames.set(iframe, [
+                    style.getPropertyValue("pointer-events"),
+                    style.getPropertyPriority("pointer-events"),
+                ]);
+            }
+            style.setProperty("pointer-events", "none");
+        } else if (previous) {
+            disabledIFrames.delete(iframe);
+            if (previous[0]) {
+                style.setProperty("pointer-events", previous[0], previous[1]);
+            } else {
+                style.removeProperty("pointer-events");
+            }
+        }
     }
 }
+
+/** A model's splitter drags: how many are in progress, and the timer holding the flag after one. */
+interface DraggingHold {
+    drags: number;
+    timer: number | undefined;
+    view: Window | undefined;
+}
+
+/** shared by every splitter of a model (as the flag is), so one cannot clear another's drag */
+const draggingHolds = new WeakMap<object, DraggingHold>();
 
 /**
  * Starts a pointer drag: captures the pointer (so pointerup/pointercancel fire even if the pointer
@@ -163,7 +196,6 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
     private stopDrag: (() => void) | undefined;
     private unregister: (() => void) | undefined;
     private aria: SplitterAria | undefined;
-    private draggingTimer: number | undefined;
     private drag: Drag | undefined;
     private horizontal = false;
     /** the direction positions run in along the drag's axis (always `"ltr"` across a column) */
@@ -438,10 +470,12 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
         }
 
         const doc = element.ownerDocument;
-        this.engine.adapter.setSplitterDragging(true);
+        this.beginDragging();
         enablePointerOnIFrames(false, doc);
 
         this.inline = this.axisDirection(this.horizontal);
+        // the page may have scrolled since the last measure: the cached root rect is stale
+        this.engine.adapter.getFreshDomRect();
         const r = inlineRect(
             this.engine.adapter.rectInLayout(element),
             this.inline,
@@ -489,7 +523,7 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
             return;
         }
         event.preventDefault();
-        this.engine.adapter.setSplitterDragging(true);
+        this.beginDragging();
         const target = this.target();
         if (target?.type === "border") {
             // moving towards the border's edge shrinks it; bottom and end borders grow the other way
@@ -514,7 +548,7 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
                 this.rowSplit(target);
             // an unmeasured row (all zero rects) cannot be split
             if (initials.sum <= 0) {
-                this.engine.adapter.setSplitterDragging(false);
+                this.endDragging(false);
                 return;
             }
             const pos = Math.max(
@@ -536,16 +570,12 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
             }
         }
         // keep the flag long enough for the ResizeObserver to fire
-        this.holdDraggingFlag();
+        this.endDragging(true);
     };
 
     /** Stops any drag in progress and releases every listener and timer. */
     dispose() {
         this.cancelDrag();
-        if (this.draggingTimer !== undefined) {
-            this.view()?.clearTimeout(this.draggingTimer);
-            this.draggingTimer = undefined;
-        }
         this.attach(null);
         this.listeners.clear();
     }
@@ -596,7 +626,7 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
 
     private finishDrag() {
         this.restoreIFrames();
-        this.holdDraggingFlag();
+        this.endDragging(true);
         this.setState(IDLE);
     }
 
@@ -611,7 +641,7 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
                 this.updateLayout(false);
             }
             this.restoreIFrames();
-            this.engine.adapter.setSplitterDragging(false);
+            this.endDragging(false);
             this.setState(IDLE);
         }
     }
@@ -679,18 +709,53 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
         );
     }
 
-    private holdDraggingFlag() {
-        const win = this.view();
-        if (this.draggingTimer !== undefined) {
-            win?.clearTimeout(this.draggingTimer);
+    private draggingHold(): DraggingHold {
+        const model = this.engine.adapter.model;
+        let hold = draggingHolds.get(model);
+        if (!hold) {
+            hold = { drags: 0, timer: undefined, view: undefined };
+            draggingHolds.set(model, hold);
         }
+        return hold;
+    }
+
+    /** a drag (or a key step) starts: the flag is on, and a previous drag's hold no longer ends it */
+    private beginDragging() {
+        const hold = this.draggingHold();
+        hold.drags++;
+        if (hold.timer !== undefined) {
+            hold.view?.clearTimeout(hold.timer);
+            hold.timer = undefined;
+        }
+        this.engine.adapter.setSplitterDragging(true);
+    }
+
+    /**
+     * this splitter's drag is over: the flag goes off once no other splitter is dragged, after the
+     * hold (long enough for the ResizeObserver to fire) when `held`
+     */
+    private endDragging(held: boolean) {
+        const hold = this.draggingHold();
+        hold.drags = Math.max(0, hold.drags - 1);
+        if (hold.drags > 0) {
+            return;
+        }
+        if (hold.timer !== undefined) {
+            hold.view?.clearTimeout(hold.timer);
+            hold.timer = undefined;
+        }
+        const win = held ? this.view() : undefined;
         if (!win) {
             this.engine.adapter.setSplitterDragging(false);
             return;
         }
-        this.draggingTimer = win.setTimeout(() => {
-            this.draggingTimer = undefined;
-            this.engine.adapter.setSplitterDragging(false);
+        const adapter = this.engine.adapter;
+        hold.view = win;
+        hold.timer = win.setTimeout(() => {
+            hold.timer = undefined;
+            if (hold.drags === 0) {
+                adapter.setSplitterDragging(false);
+            }
         }, DRAGGING_HOLD_MS);
     }
 
