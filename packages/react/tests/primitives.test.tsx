@@ -515,6 +515,54 @@ describe("ref stability", () => {
     });
 });
 
+describe("a replaced ref object", () => {
+    it("gets the element, and the one it replaces is released: as a prop, and on the render element", () => {
+        const model = fresh();
+        for (const app of [
+            (ref: React.Ref<HTMLElement>) => (
+                <Dockable.Root model={model} ref={ref} />
+            ),
+            (ref: React.Ref<HTMLElement>) => (
+                <Dockable.Root model={model} render={<main ref={ref} />} />
+            ),
+        ]) {
+            const first = React.createRef<HTMLElement>();
+            const second = React.createRef<HTMLElement>();
+            const { rerender, unmount } = render(app(first));
+            const root = mustPath("/layout");
+            expect(first.current).toBe(root);
+            rerender(app(second));
+            expect(second.current).toBe(root);
+            expect(first.current).toBeNull();
+            // the same object again: nothing re-attaches
+            rerender(app(second));
+            expect(second.current).toBe(root);
+            unmount();
+            expect(second.current).toBeNull();
+        }
+    });
+
+    it("gets the element when it replaces a callback ref, and a callback ref that replaces it is called", () => {
+        const model = fresh();
+        const calls: (HTMLElement | null)[] = [];
+        const callback = (element: HTMLElement | null) => {
+            calls.push(element);
+        };
+        const object = React.createRef<HTMLElement>();
+        const app = (ref: React.Ref<HTMLElement>) => (
+            <Dockable.Root model={model} ref={ref} />
+        );
+        const { rerender } = render(app(callback));
+        const root = mustPath("/layout");
+        expect(calls).toEqual([root]);
+        rerender(app(object));
+        expect(object.current).toBe(root);
+        rerender(app(callback));
+        expect(object.current).toBeNull();
+        expect(calls.at(-1)).toBe(root);
+    });
+});
+
 describe("inline callback refs", () => {
     it("do not re-attach the primitive's ref on every render", () => {
         const model = fresh();
