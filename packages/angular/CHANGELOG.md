@@ -1,5 +1,21 @@
 # @fragiola/dockable-angular
 
+## 0.4.1
+
+### Patch Changes
+
+- [#183](https://github.com/fragiola/dockable/pull/183) [`d0a7671`](https://github.com/fragiola/dockable/commit/d0a76719e90c80d16035f8d73c016ce7448791f4) Thanks [@maurodesouza](https://github.com/maurodesouza)! - One fix in each adapter, so the three behave alike. No API change.
+  
+  - React: a `ref` object that replaces another on a primitive (as a prop, or on the `render`
+    element) now gets the element, and the one it replaces is released. An inline callback ref is
+    still attached once, not on every render.
+  - Vue: `useModelState` selects again when reactive state its selector reads (a prop, a ref)
+    changes, not only when the model commits, as the React hook and the Angular function do.
+  - Angular: `[dockablePopoutTrigger]` keeps its `data-layout-path` in step with its tabset's when a
+    tabset before it goes away.
+- Updated dependencies [[`3b0c095`](https://github.com/fragiola/dockable/commit/3b0c095d72f8e16faa26ebedd774145f4a28bceb), [`afd8e01`](https://github.com/fragiola/dockable/commit/afd8e0123a300aa8f9e08ac7f7ada543aa7dc87d), [`dbcd229`](https://github.com/fragiola/dockable/commit/dbcd229bdcd5e7eb18b38650a4d10a3327a5f984)]:
+  - @fragiola/dockable@0.4.1
+
 ## 0.4.0
 
 ### Minor Changes
