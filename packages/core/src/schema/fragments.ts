@@ -8,8 +8,6 @@ export const idSchema = {
 
 export const booleanSchema = { type: "boolean" } as const satisfies JsonSchema;
 
-export const stringSchema = { type: "string" } as const satisfies JsonSchema;
-
 /** Any JSON value (the app's data). */
 export const dataSchema = {
     description: "the app's data (any JSON value)",
