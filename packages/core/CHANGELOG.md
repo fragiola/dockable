@@ -1,5 +1,34 @@
 # @fragiola/dockable
 
+## 0.4.1
+
+### Patch Changes
+
+- [#183](https://github.com/fragiola/dockable/pull/183) [`3b0c095`](https://github.com/fragiola/dockable/commit/3b0c095d72f8e16faa26ebedd774145f4a28bceb) Thanks [@maurodesouza](https://github.com/maurodesouza)! - `dist/index.d.ts` no longer ends with a `//# sourceMappingURL=index.d.ts.map` comment: no
+  declaration map is shipped, so the comment pointed at a file that is not in the package. Build
+  only; nothing changes in the types or the code.
+
+- [#183](https://github.com/fragiola/dockable/pull/183) [`afd8e01`](https://github.com/fragiola/dockable/commit/afd8e0123a300aa8f9e08ac7f7ada543aa7dc87d) Thanks [@maurodesouza](https://github.com/maurodesouza)! - Engine fixes on scrolled pages and around a drag. No API change.
+  
+  - A splitter drag that starts after the page scrolled follows the pointer: it no longer jumps by
+    the scroll amount (an outline drag committed the wrong split).
+  - A popout opened from a scrolled page is placed over its tabset: the scroll offset is no longer
+    added to its position.
+  - A tab drag or a splitter drag leaves every iframe of the page the inline `pointer-events` it
+    had: an app's own `pointer-events: none` is kept, and no `pointer-events: auto` is left behind.
+  - `engine.is("splitter-dragging")` stays true for a whole drag that starts within 300 ms of the
+    previous one, and one splitter no longer clears the flag of another's drag.
+
+- [#183](https://github.com/fragiola/dockable/pull/183) [`dbcd229`](https://github.com/fragiola/dockable/commit/dbcd229bdcd5e7eb18b38650a4d10a3327a5f984) Thanks [@maurodesouza](https://github.com/maurodesouza)! - Two core fixes. No API change.
+  
+  - A root that gets a new `model` no longer keeps the previous model's content elements
+    (`data-dockable-moveable`) parked in it: in React every replaced model left its own behind.
+  - A layout left with a single tabset is no longer maximized: a close, a move, a pop out or a loaded
+    document that leaves the maximized tabset as the only one of its layout restores it, the state
+    `tabset.maximize` refuses.
+  
+  Internal: the unused `stringSchema` fragment is removed.
+
 ## 0.4.0
 
 ### Minor Changes
