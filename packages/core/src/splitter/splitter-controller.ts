@@ -104,6 +104,8 @@ interface DraggingHold {
     drags: number;
     timer: number | undefined;
     view: Window | undefined;
+    /** sets the flag of each view of the model that a drag turned on (one per root of the model) */
+    readonly flags: Set<(dragging: boolean) => void>;
 }
 
 /** shared by every splitter of a model (as the flag is), so one cannot clear another's drag */
@@ -713,7 +715,12 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
         const model = this.engine.adapter.model;
         let hold = draggingHolds.get(model);
         if (!hold) {
-            hold = { drags: 0, timer: undefined, view: undefined };
+            hold = {
+                drags: 0,
+                timer: undefined,
+                view: undefined,
+                flags: new Set(),
+            };
             draggingHolds.set(model, hold);
         }
         return hold;
@@ -728,6 +735,7 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
             hold.timer = undefined;
         }
         this.engine.adapter.setSplitterDragging(true);
+        hold.flags.add(this.engine.adapter.setSplitterDragging);
     }
 
     /**
@@ -744,17 +752,22 @@ export class SplitterController<T extends DockableTypes = AnyTypes> {
             hold.view?.clearTimeout(hold.timer);
             hold.timer = undefined;
         }
+        const clear = () => {
+            for (const setDragging of hold.flags) {
+                setDragging(false);
+            }
+            hold.flags.clear();
+        };
         const win = held ? this.view() : undefined;
         if (!win) {
-            this.engine.adapter.setSplitterDragging(false);
+            clear();
             return;
         }
-        const adapter = this.engine.adapter;
         hold.view = win;
         hold.timer = win.setTimeout(() => {
             hold.timer = undefined;
             if (hold.drags === 0) {
-                adapter.setSplitterDragging(false);
+                clear();
             }
         }, DRAGGING_HOLD_MS);
     }

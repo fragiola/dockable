@@ -28,7 +28,8 @@ export interface UseModelStateOptions<
 /**
  * A value selected from the model's state, as a read-only ref that changes only when the
  * selection changes (`isEqual`, `Object.is` by default). The selector runs once per state, and
- * again when reactive state it reads (a prop, a ref) changes; keep it pure. Inside a `Dockable.Root` it reads the root's model; pass `model` to read one anywhere.
+ * again when reactive state it reads (a prop, a ref) changes; keep it pure. Inside a
+ * `Dockable.Root` it reads the root's model; pass `model` to read one anywhere.
  *
  * ```ts
  * const count = useModelState<Types, number>((state, model) => model.get("all-tabs").length);
