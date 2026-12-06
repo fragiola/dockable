@@ -29,6 +29,11 @@ function mergeRefs<T>(
     };
 }
 
+/** a ref object's identity; nothing for a callback ref (a new function on every render is the norm) */
+function refObject<T>(ref: React.Ref<T> | undefined): object | null {
+    return typeof ref === "function" ? null : (ref ?? null);
+}
+
 /**
  * Props a `render` function receives: spread them onto the element it returns. `ref` is a callback
  * ref, so it fits any element's `ref` (`render={(props) => <section {...props} />}` needs no cast).
@@ -143,13 +148,18 @@ export function useRenderElement<State>(
     consumerRefs.current = [externalRef, elementRef];
     // (a consumer ref that appears later re-attaches once, so it is called)
     const hasConsumerRef = externalRef != null || elementRef != null;
+    // a ref object is a stable identity by nature: one that replaces another re-attaches once, so
+    // the new object gets the element and the old one is released
+    const externalObject = refObject(externalRef);
+    const elementObject = refObject(elementRef);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the ref objects are read through consumerRefs; their identity re-attaches
     const ref = React.useMemo<React.RefCallback<HTMLElement>>(
         () => (element: HTMLElement | null) =>
             mergeRefs(
                 internalRef,
                 ...(hasConsumerRef ? consumerRefs.current : []),
             )(element),
-        [internalRef, hasConsumerRef],
+        [internalRef, hasConsumerRef, externalObject, elementObject],
     );
 
     const resolvedClassName =

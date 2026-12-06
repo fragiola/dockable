@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLayoutEngine, type LayoutEngine, MAIN_LAYOUT } from "../../src";
-import { freshModel, recordCommands } from "./fixture";
+import { freshModel, mountTwoTabsets, Rects, recordCommands } from "./fixture";
 
 const engines: LayoutEngine[] = [];
 afterEach(() => {
     for (const engine of engines.splice(0)) engine.adapter.dispose();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
 });
 
 function setup(supportsPopout = true) {
@@ -58,6 +60,58 @@ describe("popout helpers", () => {
         expect(model.get("layout-id-by", { nodeId: "t1" })).toBe(layout);
         expect(model.is("node-in-window", { nodeId: "t0" })).toBe(true);
         expect(engine.can("popout", { nodeId: "t0" })).toBe(false);
+    });
+
+    it('run("popout") places the window over the tabset on screen, on a scrolled page too', () => {
+        const model = freshModel();
+        model.run("layout.configure", {
+            defaults: { tab: { poppable: true } },
+        });
+        const commands = recordCommands(model);
+        const rects = new Rects();
+        // the page scrolls with no measure in between: the viewport rects move, nothing else
+        const scroll = { x: 0, y: 0 };
+        const engine = createLayoutEngine({
+            model,
+            measure: (element) => {
+                const rect = rects.measure(element);
+                return { ...rect, x: rect.x - scroll.x, y: rect.y - scroll.y };
+            },
+            popout: { supportsPopout: true, openWindow: () => null },
+        });
+        engines.push(engine);
+        mountTwoTabsets(engine, rects);
+        engine.run("measure-and-position");
+        // a window at (300, 200) on screen with no chrome (the 60px fallback is not used)
+        vi.stubGlobal("screenX", 300);
+        vi.stubGlobal("screenY", 200);
+        vi.stubGlobal("outerWidth", window.innerWidth);
+        vi.stubGlobal("outerHeight", window.innerHeight);
+        const rectOf = (nodeId: string) => {
+            commands.length = 0;
+            engine.run("popout", { nodeId });
+            return (commands[0]?.payload as { rect?: unknown } | undefined)
+                ?.rect;
+        };
+
+        // ts1 is at viewport (214, 20)
+        expect(rectOf("ts1")).toEqual({
+            x: 514,
+            y: 220,
+            width: 196,
+            height: 300,
+        });
+        // scrolled by (4, 15): ts0, at (10, 20) in the page, is at viewport (6, 5)
+        scroll.x = 4;
+        scroll.y = 15;
+        vi.stubGlobal("scrollX", 4);
+        vi.stubGlobal("scrollY", 15);
+        expect(rectOf("ts0")).toEqual({
+            x: 306,
+            y: 205,
+            width: 196,
+            height: 300,
+        });
     });
 
     it('run("dock-back") moves a tab (or the rest of its window) into the main layout\'s active tabset', () => {

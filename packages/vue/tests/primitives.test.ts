@@ -1334,5 +1334,9 @@ describe("composables", () => {
         expect(engines).toHaveLength(2);
         expect(engines[0]).not.toBe(engines[1]);
         expect(mustPath("/ts0/tb0")).toHaveAttribute("aria-selected", "true");
+        // nothing of the first model is left behind: one moveable per selected tab
+        expect(
+            document.querySelectorAll("[data-dockable-moveable]"),
+        ).toHaveLength(2);
     });
 });

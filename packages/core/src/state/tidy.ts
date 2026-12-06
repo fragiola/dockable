@@ -15,7 +15,9 @@ import { MAIN_LAYOUT } from "./types";
  * - the main layout keeps a tabset: when tidy would leave it with none, an empty tabset it removed
  *   stays, with its id (caplin/FlexLayout#291; FlexLayout makes a new one): the active one, else
  *   the first in tree order. With none removed, a new empty tabset is made. Either becomes active
- *   and is not maximized (an only tabset cannot be). An empty window is removed.
+ *   and is not maximized (an only tabset cannot be). An empty window is removed;
+ * - a layout left with a single tabset is not maximized: `tabset.maximize` refuses an only tabset
+ *   (there is nothing to hide), so no change leaves one in that state.
  */
 export function tidy(draft: Draft): void {
     for (const layout of draft.layoutIds()) {
@@ -40,8 +42,14 @@ export function tidy(draft: Draft): void {
             draft.setMaximized(layout, undefined);
         }
         const maximized = draft.getMaximized(layout);
-        if (maximized !== undefined && removed.includes(maximized)) {
-            draft.setMaximized(layout, undefined);
+        if (maximized !== undefined) {
+            const children = draft.row(root)?.children ?? [];
+            if (
+                removed.includes(maximized) ||
+                (children.length === 1 && children[0]?.id === maximized)
+            ) {
+                draft.setMaximized(layout, undefined);
+            }
         }
     }
 }

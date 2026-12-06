@@ -70,6 +70,24 @@ describe("[dockablePopoutTrigger]", () => {
         expect(window.open).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps its data-layout-path in step with its tabset's when a tabset before it goes away", async () => {
+        const model = popoutModel();
+        await render(TriggerLayout, { model });
+        const trigger = mustPath("/ts1").querySelector("button");
+        expect(trigger).toHaveAttribute(
+            "data-layout-path",
+            "/ts1/button/popout",
+        );
+        // the first tabset closes: the second one is now /ts0
+        model.run("tabset.close", { tabsetId: "ts0" });
+        await settle();
+        expect(mustPath("/ts0").querySelector("button")).toBe(trigger);
+        expect(trigger).toHaveAttribute(
+            "data-layout-path",
+            "/ts0/button/popout",
+        );
+    });
+
     it("is hidden when the selected tab cannot pop out, or popouts are unsupported", async () => {
         await render(TriggerLayout, { model: popoutModel(false) });
         expect(mustPath("/ts0/button/popout").style.display).toBe("none");

@@ -54,7 +54,15 @@ export class Moveables<T extends DockableTypes> {
         let home = Array.from(element.children).find((child) =>
             child.hasAttribute(MOVEABLES_HOME_ATTRIBUTE),
         ) as HTMLElement | undefined;
-        if (!home) {
+        if (home) {
+            // what another engine parked there (the root's previous model) is no longer anyone's
+            const own = new Set<Element>(this.shared.moveables.values());
+            for (const child of Array.from(home.children)) {
+                if (!own.has(child)) {
+                    child.remove();
+                }
+            }
+        } else {
             home = doc.createElement("div");
             home.setAttribute(MOVEABLES_HOME_ATTRIBUTE, "");
             home.setAttribute("aria-hidden", "true");

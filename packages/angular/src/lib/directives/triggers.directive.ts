@@ -93,6 +93,8 @@ export class DockablePopoutTrigger<T extends DockableTypes = AnyTypes> {
     });
 
     protected readonly data = computed(() => {
+        // the container's path changes with the layout (a tabset before it goes away)
+        this.context.revision();
         const state = this.state();
         return {
             // FlexLayout's path for a tabset's pop out button

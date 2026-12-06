@@ -912,6 +912,10 @@ describe("the root", () => {
         expect(path("/ts1")).toBeNull();
         expect(mustTestId("content-x")).toBeTruthy();
         expect(document.querySelector('[data-testid="content-t0"]')).toBeNull();
+        // nothing of the first model is left behind: the one moveable is the new tab's
+        expect(
+            document.querySelectorAll("[data-dockable-moveable]"),
+        ).toHaveLength(1);
     });
 
     it("gives injectDockable the model, the engine and the layout id", async () => {

@@ -421,7 +421,41 @@ describe("enter/leave counting and indicator state", () => {
         s.root.dispatchEvent(dragEvent("dragenter", 312, 185));
         expect(iframe.style.pointerEvents).toBe("none");
         s.root.dispatchEvent(dragEvent("drop", 312, 185));
-        expect(iframe.style.pointerEvents).toBe("auto");
+        expect(iframe.style.pointerEvents).toBe("");
+    });
+
+    it("leaves every iframe the inline pointer events it had: after a drop, and after a drag that ends outside", () => {
+        const s = setup();
+        const plain = s.root.appendChild(document.createElement("iframe"));
+        // the app's own choice
+        const off = s.root.appendChild(document.createElement("iframe"));
+        off.style.pointerEvents = "none";
+        const styles = () => ({
+            plain: plain.getAttribute("style") ?? "",
+            off: off.style.pointerEvents,
+        });
+        const untouched = { plain: "", off: "none" };
+
+        // a drag that never enters a layout
+        s.manager.startDrag(dragEvent("dragstart", 40, 35), "t0");
+        expect(styles()).toEqual(untouched);
+        document.dispatchEvent(dragEvent("dragend", 40, 35));
+        expect(styles()).toEqual(untouched);
+
+        // entered (more than once), then ended with no drop
+        s.manager.startDrag(dragEvent("dragstart", 40, 35), "t0");
+        s.root.dispatchEvent(dragEvent("dragenter", 312, 185));
+        s.root.dispatchEvent(dragEvent("dragenter", 300, 185));
+        expect(plain.style.pointerEvents).toBe("none");
+        expect(off.style.pointerEvents).toBe("none");
+        document.dispatchEvent(dragEvent("dragend", 300, 185));
+        expect(styles()).toEqual(untouched);
+
+        // dropped
+        s.manager.startDrag(dragEvent("dragstart", 40, 35), "t0");
+        s.root.dispatchEvent(dragEvent("dragenter", 312, 185));
+        s.root.dispatchEvent(dragEvent("drop", 312, 185));
+        expect(styles()).toEqual(untouched);
     });
 });
 

@@ -515,6 +515,54 @@ describe("ref stability", () => {
     });
 });
 
+describe("a replaced ref object", () => {
+    it("gets the element, and the one it replaces is released: as a prop, and on the render element", () => {
+        const model = fresh();
+        for (const app of [
+            (ref: React.Ref<HTMLElement>) => (
+                <Dockable.Root model={model} ref={ref} />
+            ),
+            (ref: React.Ref<HTMLElement>) => (
+                <Dockable.Root model={model} render={<main ref={ref} />} />
+            ),
+        ]) {
+            const first = React.createRef<HTMLElement>();
+            const second = React.createRef<HTMLElement>();
+            const { rerender, unmount } = render(app(first));
+            const root = mustPath("/layout");
+            expect(first.current).toBe(root);
+            rerender(app(second));
+            expect(second.current).toBe(root);
+            expect(first.current).toBeNull();
+            // the same object again: nothing re-attaches
+            rerender(app(second));
+            expect(second.current).toBe(root);
+            unmount();
+            expect(second.current).toBeNull();
+        }
+    });
+
+    it("gets the element when it replaces a callback ref, and a callback ref that replaces it is called", () => {
+        const model = fresh();
+        const calls: (HTMLElement | null)[] = [];
+        const callback = (element: HTMLElement | null) => {
+            calls.push(element);
+        };
+        const object = React.createRef<HTMLElement>();
+        const app = (ref: React.Ref<HTMLElement>) => (
+            <Dockable.Root model={model} ref={ref} />
+        );
+        const { rerender } = render(app(callback));
+        const root = mustPath("/layout");
+        expect(calls).toEqual([root]);
+        rerender(app(object));
+        expect(object.current).toBe(root);
+        rerender(app(callback));
+        expect(object.current).toBeNull();
+        expect(calls.at(-1)).toBe(root);
+    });
+});
+
 describe("inline callback refs", () => {
     it("do not re-attach the primitive's ref on every render", () => {
         const model = fresh();
@@ -854,6 +902,70 @@ describe("panels and content", () => {
         expect(screen.getByTestId("content-t1")).toBeInTheDocument();
         fireEvent.click(mustPath("/ts0/tb0"));
         expect(screen.getByTestId("content-t1")).toBeInTheDocument(); // kept alive
+    });
+});
+
+describe("a replaced model", () => {
+    const count = () => ({
+        moveables: document.querySelectorAll(`[${MOVEABLE_ATTRIBUTE}]`).length,
+        withContent: Array.from(
+            document.querySelectorAll(`[${MOVEABLE_ATTRIBUTE}]`),
+        ).filter((element) => element.childNodes.length > 0).length,
+        panels: document.querySelectorAll('[role="tabpanel"]').length,
+    });
+    /** the fixture layout with other tab ids on every call */
+    let made = 0;
+    const renamed = () =>
+        createModel<Types>(
+            JSON.parse(
+                JSON.stringify(twoTabsets).replaceAll(
+                    '"id":"t',
+                    `"id":"m${made++}-t`,
+                ),
+            ),
+        );
+
+    for (const [name, next] of [
+        ["the same tab ids", fresh],
+        ["other tab ids", renamed],
+    ] as const) {
+        for (const strict of [false, true]) {
+            it(`leaves no moveable element of the previous models in the root: ${name}${strict ? ", under StrictMode" : ""}`, async () => {
+                const app = (model: ReturnType<typeof fresh>) =>
+                    strict ? (
+                        <React.StrictMode>
+                            <Layout model={model} />
+                        </React.StrictMode>
+                    ) : (
+                        <Layout model={model} />
+                    );
+                const { rerender } = render(app(next()));
+                await act(async () => {});
+                const first = count();
+                expect(first).toEqual({
+                    moveables: 2,
+                    withContent: 2,
+                    panels: 2,
+                });
+                for (let i = 0; i < 5; i++) {
+                    rerender(app(next()));
+                    await act(async () => {});
+                }
+                expect(count()).toEqual(first);
+            });
+        }
+    }
+
+    it("shows the new model's content, with its own state", async () => {
+        const { rerender } = render(<Layout model={fresh()} />);
+        fireEvent.click(screen.getByTestId("inc-t0"));
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 1");
+        rerender(<Layout model={fresh()} />);
+        await act(async () => {});
+        expect(screen.getAllByTestId("inc-t0")).toHaveLength(1);
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 0");
+        fireEvent.click(screen.getByTestId("inc-t0"));
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 1");
     });
 });
 
