@@ -133,7 +133,8 @@ export class Windows<T extends DockableTypes> {
         if (!win) {
             return inRect;
         }
-        const layoutRect = this.measure.getDomRect();
+        // viewport-relative, read now: the page may have scrolled since the last measure
+        const layoutRect = this.measure.getFreshDomRect();
         // measure window chrome; fall back to typical sizes under zoom
         const measuredNavHeight = win.outerHeight - win.innerHeight;
         const measuredNavWidth = win.outerWidth - win.innerWidth;
@@ -146,15 +147,9 @@ export class Windows<T extends DockableTypes> {
                 ? measuredNavWidth
                 : 2;
         return {
-            x:
-                win.screenX +
-                win.scrollX +
-                navWidth / 2 +
-                layoutRect.x +
-                inRect.x,
+            x: win.screenX + navWidth / 2 + layoutRect.x + inRect.x,
             y:
                 win.screenY +
-                win.scrollY +
                 (navHeight - navWidth / 2) +
                 layoutRect.y +
                 inRect.y,
