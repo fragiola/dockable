@@ -8,6 +8,7 @@ import {
     inject,
     type MaybeRefOrGetter,
     type Ref,
+    type ShallowRef,
     shallowRef,
     toValue,
     watch,
@@ -26,8 +27,8 @@ export interface UseModelStateOptions<
 
 /**
  * A value selected from the model's state, as a read-only ref that changes only when the
- * selection changes (`isEqual`, `Object.is` by default). The selector runs once per state; keep it
- * pure. Inside a `Dockable.Root` it reads the root's model; pass `model` to read one anywhere.
+ * selection changes (`isEqual`, `Object.is` by default). The selector runs once per state, and
+ * again when reactive state it reads (a prop, a ref) changes; keep it pure. Inside a `Dockable.Root` it reads the root's model; pass `model` to read one anywhere.
  *
  * ```ts
  * const count = useModelState<Types, number>((state, model) => model.get("all-tabs").length);
@@ -50,22 +51,37 @@ export function useModelState<T extends DockableTypes = AnyTypes, S = unknown>(
         }
         return model;
     };
-    const first = resolve();
-    const value = shallowRef<S>(selector(first.state, first));
+    // outside a root and with no model: thrown to the caller, not to a watcher's error handler
+    resolve();
+    // bumped by every commit of the model, so the selection below runs again
+    const commits = shallowRef(0);
     watch(
         resolve,
-        (model, previous, onCleanup) => {
-            const select = () => {
-                const next = selector(model.state, model);
-                if (!isEqual(value.value, next)) {
-                    value.value = next;
-                }
-            };
-            if (previous !== undefined) {
-                // another model: its selection, whatever `isEqual` says
-                value.value = selector(model.state, model);
+        (model, _previous, onCleanup) => {
+            onCleanup(
+                model.subscribe(() => {
+                    commits.value++;
+                }),
+            );
+        },
+        { immediate: true, flush: "sync" },
+    );
+    const value = shallowRef() as ShallowRef<S>;
+    let selected: Model<T> | undefined;
+    // selected in a tracked scope: a commit, another model and any reactive state the selector
+    // reads (a prop, a ref) select again
+    watch(
+        () => {
+            commits.value;
+            const model = resolve();
+            return { model, next: selector(model.state, model) };
+        },
+        ({ model, next }) => {
+            // another model: its selection, whatever `isEqual` says
+            if (model !== selected || !isEqual(value.value, next)) {
+                value.value = next;
             }
-            onCleanup(model.subscribe(select));
+            selected = model;
         },
         { immediate: true, flush: "sync" },
     );

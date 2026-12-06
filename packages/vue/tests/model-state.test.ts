@@ -86,6 +86,59 @@ describe("useModelState", () => {
     });
 });
 
+describe("useModelState, reactive selectors", () => {
+    it("selects again when reactive state the selector reads changes, with no commit", async () => {
+        const model = freshModel();
+        const Name = defineComponent({
+            name: "TabName",
+            props: { id: { type: String, required: true } },
+            setup(props) {
+                const name = useModelState<Types, string | undefined>(
+                    (_state, m) => {
+                        const tab = m.get("node-by", { id: props.id });
+                        return tab?.type === "tab" ? tab.label : undefined;
+                    },
+                );
+                return () => h("output", { "data-testid": "name" }, name.value);
+            },
+        });
+        const id = ref("t0");
+        await render(inLayout(model, () => h(Name, { id: id.value })));
+        expect(testId("name")).toHaveTextContent("One");
+        id.value = "t2";
+        await settle();
+        expect(testId("name")).toHaveTextContent("Three");
+        // and a commit still selects, with the current id
+        model.run("tab.rename", { tabId: "t2", label: "Tres" });
+        await settle();
+        expect(testId("name")).toHaveTextContent("Tres");
+    });
+
+    it("keeps the previous selection through a reactive change while isEqual holds, and runs the selector once per change", () => {
+        const model = freshModel();
+        const prefix = ref("a");
+        const selector = vi.fn((_state: unknown, m: typeof model) => ({
+            prefix: prefix.value,
+            count: m.get("all-tabs").length,
+        }));
+        const count = useModelState<Types, { prefix: string; count: number }>(
+            selector,
+            { model, isEqual: (a, b) => a.count === b.count },
+        );
+        const first = count.value;
+        expect(selector).toHaveBeenCalledTimes(1);
+        prefix.value = "b"; // read by the selector: selected again, the same answer
+        expect(selector).toHaveBeenCalledTimes(2);
+        expect(count.value).toBe(first);
+        model.run("tab.select", { tabId: "t1" });
+        expect(selector).toHaveBeenCalledTimes(3);
+        expect(count.value).toBe(first);
+        model.run("tab.close", { tabId: "t2" });
+        expect(selector).toHaveBeenCalledTimes(4);
+        expect(count.value).toEqual({ prefix: "b", count: 2 });
+    });
+});
+
 describe("useModelState, selectors and contexts", () => {
     it("reads a given model outside Dockable.Root, triggering only when its answer changes", async () => {
         const model = freshModel();
