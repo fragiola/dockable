@@ -81,3 +81,93 @@ describe('model.is("node-hidden-by-maximize")', () => {
         expect(hidden("ts1")).toBe(false);
     });
 });
+
+describe("a layout's only tabset", () => {
+    const tab = (id: string) => ({ id, component: "x", label: id });
+    // ts1 (a) beside ts2 (b), ts1 maximized
+    function two() {
+        const model = createModel({
+            version: 1,
+            defaults: { tab: { poppable: true } },
+            root: {
+                type: "row",
+                children: [
+                    { type: "tabset", id: "ts1", children: [tab("a")] },
+                    { type: "tabset", id: "ts2", children: [tab("b")] },
+                ],
+            },
+        });
+        model.run("tabset.maximize", { tabsetId: "ts1", value: true });
+        expect(model.is("tabset-maximized", { tabsetId: "ts1" })).toBe(true);
+        return model;
+    }
+    const restored = (model: ReturnType<typeof two>) => {
+        expect(model.get("tabsets").map((tabset) => tabset.id)).toEqual([
+            "ts1",
+        ]);
+        expect(model.get("maximized-tabset")).toBeUndefined();
+        expect(model.is("tabset-maximized", { tabsetId: "ts1" })).toBe(false);
+        expect(model.get("layout-json").maximized).toBeUndefined();
+    };
+
+    it("is refused by tabset.maximize", () => {
+        const model = createModel({
+            version: 1,
+            root: {
+                type: "row",
+                children: [{ type: "tabset", id: "ts1", children: [tab("a")] }],
+            },
+        });
+        expect(
+            model.can("tabset.maximize", { tabsetId: "ts1", value: true }),
+        ).toBe(false);
+    });
+
+    it("is restored when the other tabset closes", () => {
+        const model = two();
+        model.run("tabset.close", { tabsetId: "ts2" });
+        restored(model);
+    });
+
+    it("is restored when the other tabset's last tab closes", () => {
+        const model = two();
+        model.run("tab.close", { tabId: "b" });
+        restored(model);
+    });
+
+    it("is restored when the other tabset's last tab moves into it", () => {
+        const model = two();
+        model.run("tab.move", { tabId: "b", to: "ts1" });
+        restored(model);
+    });
+
+    it("is restored when the other tabset pops out", () => {
+        const model = two();
+        model.run("tabset.popout", { tabsetId: "ts2" });
+        restored(model);
+    });
+
+    it("loads restored from a document that names it maximized", () => {
+        const model = createModel({
+            version: 1,
+            maximized: "ts1",
+            root: {
+                type: "row",
+                children: [{ type: "tabset", id: "ts1", children: [tab("a")] }],
+            },
+        });
+        restored(model);
+    });
+
+    it("stays maximized while its layout has another tabset, in a nested row too", () => {
+        const { model } = setup();
+        model.run("tabset.maximize", { tabsetId: "ts2", value: true });
+        model.run("tab.close", { tabId: "a" });
+        // ts0 is gone and r1 is hoisted: ts1 and ts2 remain
+        expect(model.get("tabsets").map((tabset) => tabset.id)).toEqual([
+            "ts1",
+            "ts2",
+        ]);
+        expect(model.is("tabset-maximized", { tabsetId: "ts2" })).toBe(true);
+    });
+});
