@@ -369,6 +369,49 @@ describe("LayoutEngine moveable elements", () => {
         expect(root.querySelector(`[${MOVEABLES_HOME_ATTRIBUTE}]`)).toBeNull();
     });
 
+    it("keeps its parked moveables through a detach and reattach of the root (a StrictMode remount)", () => {
+        const { engine, panels, root } = setup();
+        engine.adapter.attachMoveable("t0", panels.t0);
+        const element = engine.adapter.getMoveableElement("t0");
+        const content = element.appendChild(document.createElement("input"));
+        engine.adapter.releaseMoveable("t0", panels.t0);
+        engine.adapter.detachRoot();
+        engine.adapter.attachRoot(root);
+        expect(
+            element.parentElement?.hasAttribute(MOVEABLES_HOME_ATTRIBUTE),
+        ).toBe(true);
+        expect(element.firstChild).toBe(content);
+    });
+
+    it("removes what another engine left parked in the root it attaches to (a replaced model)", () => {
+        const { engine, panels, root } = setup();
+        engine.adapter.attachMoveable("t0", panels.t0);
+        const left = engine.adapter.getMoveableElement("t0");
+        engine.adapter.releaseMoveable("t0", panels.t0);
+        engine.adapter.detachRoot();
+        expect(left.isConnected).toBe(true);
+
+        // a new model with the same tab ids, on the same root
+        const next = createLayoutEngine({ model: freshModel() });
+        next.adapter.attachRoot(root);
+        expect(left.isConnected).toBe(false);
+        expect(
+            root.querySelectorAll(`[${MOVEABLES_HOME_ATTRIBUTE}]`),
+        ).toHaveLength(1);
+        expect(root.querySelectorAll(`[${MOVEABLE_ATTRIBUTE}]`)).toHaveLength(
+            0,
+        );
+        // its own moveables park there as before
+        next.adapter.attachMoveable("t0", panels.t0);
+        next.adapter.releaseMoveable("t0", panels.t0);
+        expect(
+            next.adapter
+                .getMoveableElement("t0")
+                .parentElement?.hasAttribute(MOVEABLES_HOME_ATTRIBUTE),
+        ).toBe(true);
+        next.adapter.dispose();
+    });
+
     it("does not park an element that already moved to another panel", () => {
         const { engine, panels } = setup();
         engine.adapter.attachMoveable("t0", panels.t0);

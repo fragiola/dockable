@@ -857,6 +857,70 @@ describe("panels and content", () => {
     });
 });
 
+describe("a replaced model", () => {
+    const count = () => ({
+        moveables: document.querySelectorAll(`[${MOVEABLE_ATTRIBUTE}]`).length,
+        withContent: Array.from(
+            document.querySelectorAll(`[${MOVEABLE_ATTRIBUTE}]`),
+        ).filter((element) => element.childNodes.length > 0).length,
+        panels: document.querySelectorAll('[role="tabpanel"]').length,
+    });
+    /** the fixture layout with other tab ids on every call */
+    let made = 0;
+    const renamed = () =>
+        createModel<Types>(
+            JSON.parse(
+                JSON.stringify(twoTabsets).replaceAll(
+                    '"id":"t',
+                    `"id":"m${made++}-t`,
+                ),
+            ),
+        );
+
+    for (const [name, next] of [
+        ["the same tab ids", fresh],
+        ["other tab ids", renamed],
+    ] as const) {
+        for (const strict of [false, true]) {
+            it(`leaves no moveable element of the previous models in the root: ${name}${strict ? ", under StrictMode" : ""}`, async () => {
+                const app = (model: ReturnType<typeof fresh>) =>
+                    strict ? (
+                        <React.StrictMode>
+                            <Layout model={model} />
+                        </React.StrictMode>
+                    ) : (
+                        <Layout model={model} />
+                    );
+                const { rerender } = render(app(next()));
+                await act(async () => {});
+                const first = count();
+                expect(first).toEqual({
+                    moveables: 2,
+                    withContent: 2,
+                    panels: 2,
+                });
+                for (let i = 0; i < 5; i++) {
+                    rerender(app(next()));
+                    await act(async () => {});
+                }
+                expect(count()).toEqual(first);
+            });
+        }
+    }
+
+    it("shows the new model's content, with its own state", async () => {
+        const { rerender } = render(<Layout model={fresh()} />);
+        fireEvent.click(screen.getByTestId("inc-t0"));
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 1");
+        rerender(<Layout model={fresh()} />);
+        await act(async () => {});
+        expect(screen.getAllByTestId("inc-t0")).toHaveLength(1);
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 0");
+        fireEvent.click(screen.getByTestId("inc-t0"));
+        expect(screen.getByTestId("inc-t0")).toHaveTextContent("count 1");
+    });
+});
+
 describe("StrictMode", () => {
     it("renders cleanly: no warnings, no duplicate registrations", () => {
         const error = vi.spyOn(console, "error");
