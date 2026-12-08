@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/6945e3f6-8801-484c-b51d-ba10ebdd5648
+
 # Dockable
 
 A headless layout manager for dockable panels: tabs, tabsets, splitters and
