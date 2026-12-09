@@ -68,16 +68,25 @@ https://github.com/user-attachments/assets/6945e3f6-8801-484c-b51d-ba10ebdd5648
 
 ## :sparkles: Features ##
 
-:heavy_check_mark: Tabs, tabsets, rows and splitters, nested as deep as you need;\
-:heavy_check_mark: Drag and drop between tabsets, to the edges, between popout windows and between independent layouts;\
-:heavy_check_mark: External drags: widgets from a sidebar or files from the OS dropped in as new tabs;\
-:heavy_check_mark: Borders: side bars of tabs that open panels beside or over the layout, with auto-hide;\
-:heavy_check_mark: Popout windows with live content, and maximize for any tabset;\
-:heavy_check_mark: Tab overflow into a menu of yours, or wrap and scroll;\
-:heavy_check_mark: Accessible: the APG tabs pattern, keyboard splitters with ARIA values, focus management and right-to-left layouts;\
-:heavy_check_mark: A typed JSON model: load it, save it, and veto or rewrite every command with middleware;\
-:heavy_check_mark: Composable primitives (`Root`, `Row`, `TabSet`, `Tab`, `Panel`, `Splitter`, ...) with `render` instead of `asChild`;\
-:heavy_check_mark: A framework-agnostic core with zero runtime dependencies.
+- :card_index_dividers: **Tabs, tabsets and splitters**: rows and columns nested as deep as you need, resized by pointer or keyboard.
+
+- :point_up_2: **Drag and drop everywhere**: between tabsets, to the edges, between popout windows and between independent layouts.
+
+- :inbox_tray: **External drags**: widgets from a sidebar or files from the OS dropped in as new tabs.
+
+- :left_right_arrow: **Borders**: side bars of tabs that open panels beside or over the layout, with auto-hide.
+
+- :window: **Popouts and maximize**: tabs move into native browser windows with live content, and any tabset can fill the layout.
+
+- :arrow_heading_down: **Tab overflow**: the tabs that do not fit go to a menu of yours, or the strip wraps and scrolls.
+
+- :wheelchair: **Accessible**: the APG tabs pattern, keyboard splitters with ARIA values, focus management and right-to-left layouts.
+
+- :jigsaw: **A typed JSON model**: load it, save it, and veto or rewrite every command with middleware.
+
+- :art: **Headless primitives**: `Root`, `Row`, `TabSet`, `Tab`, `Panel`, `Splitter`, ... render only what you give them, with `render` instead of `asChild`.
+
+- :feather: **Light core**: framework-agnostic, with zero runtime dependencies.
 
 ## :package: Packages ##
 
